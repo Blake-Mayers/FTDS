@@ -14,73 +14,94 @@
 #include <cstring>
 #include <filesystem>
 #include <iostream>
+#include <list>
+#include <openssl/sha.h>
+
 namespace fs = std::filesystem;
 using namespace std;
 
-void printFileProperties(const struct stat& stats, const char* path);
-vector<string> getPaths(string startingDirectory);
-void scan();
-
 struct FileRecords{
-
+    long long sizeInBytes;
+    string fileName;
+    string modDate;
+    string createDate;
+    string hash;
 };
 
-int main(){
-    char path[100];
-    struct stat stats;
+struct TrackedFile {
+    string filePath;
+    list<FileRecords> snapshots;
+};
 
+vector<string> getPaths(string startingDirectory);
+void scan(vector<TrackedFile>& trackedFiles);
+void printAllFiles(const vector<TrackedFile>& trackedFiles);
+static string formatTimestamp(time_t timestamp);
+FileRecords buildFileRecord(const struct stat& stats, const char* path);
+
+int main(){
+    vector<TrackedFile> trackedFiles;
     char input[100];
-    printf("Please enter a function you would like to perform. You options are listed below:\n1. scan\n\n: ");
+
+    printf("Please enter a function you would like to perform. You options are listed below:\n1. scan\n2. print\n3. exit\n\n: ");
     scanf("%s", input);
 
     while(strcmp(input, "exit") != 0){
         if(strcmp(input, "scan") == 0){
-            scan();
+            scan(trackedFiles);
+            printf("\nScan successful!\n");
         }
-        printf("\nThat is not a valid funtion.");
-        printf("\nPlease enter a function you would like to perform. You options are listed below:\n1. scan\n\n: ");
+        else if (strcmp(input, "print") == 0){
+            printAllFiles(trackedFiles);        }
+        else{
+            printf("\nThat is not a valid funtion.\n");
+        }
+        printf("Please enter a function you would like to perform. You options are listed below:\n1. scan\n2. print\n3. exit\n\n: ");
         scanf("%s", input);
 
     }
-
-
-
-
-
-
-
-
-
-
 
 
     return 0;
 
 }
 
-static void printTimestamp(const char* label, time_t timestamp) {
+string formatTimestamp(time_t timestamp) {
     char buffer[64];
     struct tm dt;
 
     if (localtime_r(&timestamp, &dt) != nullptr && strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", &dt) != 0) {
-        printf("\n%s: %s", label, buffer);
-    } else {
-        printf("\n%s: unavailable", label);
+        return string(buffer);
     }
+    else
+        return "unavailable";
 }
 
-void printFileProperties(const struct stat& stats, const char* path) {
-    printf("\nFile name: %s", path);
-    printTimestamp("Modified", stats.st_mtime);
+string hashFile(const char* path){
+    char buffer[8192];
+    char output[SHA256_DIGEST_LENGTH];
+
+    
+
+
+    return "unavailable";
+}
+
+FileRecords buildFileRecord(const struct stat& stats, const char* path) {
+    FileRecords record;
+    record.sizeInBytes = stats.st_size;
+    record.fileName = path;
+    record.modDate = formatTimestamp(stats.st_mtime);
+    record.hash = hashFile(path);
 
     struct statx birth = {};
     if (statx(AT_FDCWD, path, 0, STATX_BTIME, &birth) == 0 && (birth.stx_mask & STATX_BTIME)) {
-        printTimestamp("Created", static_cast<time_t>(birth.stx_btime.tv_sec));
+        record.createDate = formatTimestamp(static_cast<time_t>(birth.stx_btime.tv_sec));
     } else {
-        printf("\nCreated: unavailable");
+        record.createDate = "unavailable";
     }
 
-    printf("\n");
+    return record;
 }
 
 vector<string> getPaths(string startingDirectory){
@@ -91,17 +112,58 @@ vector<string> getPaths(string startingDirectory){
     return result;
 }
 
-void scan(){
+void scan(vector<TrackedFile>& trackedFiles) {
     struct stat stats;
-    
     vector<string> paths = getPaths(".");
-    for (int i = 0; i < paths.size(); i++){
-        if (stat(paths[i].c_str(), &stats) == 0){
-            printFileProperties(stats, paths[i].c_str());
-        }
-        else{
+
+    for (size_t i = 0; i < paths.size(); i++) {
+        if (stat(paths[i].c_str(), &stats) == 0) {
+            FileRecords snapshot = buildFileRecord(stats, paths[i].c_str());
+
+            // Check if this file path is already in trackedFiles
+            bool found = false;
+            for (size_t j = 0; j < trackedFiles.size(); j++) {
+                if (trackedFiles[j].filePath == paths[i]) {
+                    trackedFiles[j].snapshots.push_back(snapshot);
+                    found = true;
+                    break;
+                }
+            }
+
+            // If this is the first time seeing this file, create a new TrackedFile entry
+            if (!found) {
+                TrackedFile newFile;
+                newFile.filePath = paths[i];
+                newFile.snapshots.push_back(snapshot);
+                trackedFiles.push_back(newFile);
+            }
+        } else {
             printf("Unable to get file properties.\nPlease check whether '%s' file exists.\n", paths[i].c_str());
         }
+    }
+}
 
+void printAllFiles(const vector<TrackedFile>& trackedFiles) {
+    if (trackedFiles.empty()) {
+        printf("\nNo scans recorded yet.\n");
+        return;
+    }
+
+    for (size_t i = 0; i < trackedFiles.size(); i++) {
+        printf("\n========================================\n");
+        printf("File: %s (Total snapshots: %zu)\n",
+               trackedFiles[i].filePath.c_str(),
+               trackedFiles[i].snapshots.size());
+
+        int scanNumber = 1;
+        for (const FileRecords& record : trackedFiles[i].snapshots) {
+            printf("  [Snapshot %d] Size: %lld bytes | Created: %s | Modified: %s | SHA256 Hash: %s\n",
+                   scanNumber,
+                   record.sizeInBytes,
+                   record.createDate.c_str(),
+                   record.modDate.c_str(),
+                   record.hash.c_str());
+            scanNumber++;
+        }
     }
 }
