@@ -15,7 +15,7 @@
 #include <filesystem>
 #include <iostream>
 #include <list>
-#include <openssl/sha.h>
+#include <openssl/evp.h>
 
 namespace fs = std::filesystem;
 using namespace std;
@@ -78,13 +78,40 @@ string formatTimestamp(time_t timestamp) {
 }
 
 string hashFile(const char* path){
+    FILE *file;
     char buffer[8192];
-    char output[SHA256_DIGEST_LENGTH];
+    unsigned char output[EVP_MAX_MD_SIZE];
+    size_t len;
+    EVP_MD_CTX* ctx = EVP_MD_CTX_new();
 
-    
+    file = fopen(path, "rb");
 
+    if (EVP_DigestInit_ex(ctx, EVP_sha256(), nullptr) != 1) {
+        EVP_MD_CTX_free(ctx);
+        fclose(file);
+        return "unavailable";
+    }
 
-    return "unavailable";
+    if(file == NULL)
+        return "unavailable";
+    else{
+        while ((len = fread(buffer, 1, sizeof(buffer), file)) != 0) {
+                EVP_DigestUpdate(ctx, buffer, len);
+            }
+            fclose(file);
+        
+            unsigned char output[EVP_MAX_MD_SIZE];
+            unsigned int outputLen = 0;
+            EVP_DigestFinal_ex(ctx, output, &outputLen);
+            EVP_MD_CTX_free(ctx);
+
+            char hexHash[EVP_MAX_MD_SIZE * 2 + 1];
+            for (unsigned int i = 0; i < outputLen; i++) {
+                snprintf(hexHash + (i * 2), 3, "%02x", output[i]);
+            }
+
+            return string(hexHash, outputLen * 2);
+    }
 }
 
 FileRecords buildFileRecord(const struct stat& stats, const char* path) {
