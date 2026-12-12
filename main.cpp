@@ -16,6 +16,7 @@
 #include <iostream>
 #include <list>
 #include <openssl/evp.h>
+#include <queue>
 
 namespace fs = std::filesystem;
 using namespace std;
@@ -133,15 +134,32 @@ FileRecords buildFileRecord(const struct stat& stats, const char* path) {
 
 vector<string> getPaths(string startingDirectory){
     vector<string> result = {};
+    vector<string> more = {};
+    queue<string> subdirectories = {};
     for (const auto & entry : fs::directory_iterator(startingDirectory)){
-        result.push_back(entry.path().string());
+        if (entry.path().filename().c_str()[0] == '.')
+            continue;
+        if (!(is_directory(entry.path())))
+            result.push_back(entry.path().string());
+        else{
+            subdirectories.push(entry.path().string());
+        }
+    }
+    while (!(subdirectories.empty())){
+        more = getPaths(subdirectories.front());
+        result.insert(result.end(), more.begin(), more.end());
+        subdirectories.pop();
     }
     return result;
 }
 
+void changeCheck(vector<TrackedFile>& trackedFiles, string path){
+    
+}
+
 void scan(vector<TrackedFile>& trackedFiles) {
     struct stat stats;
-    vector<string> paths = getPaths(".");
+    vector<string> paths = getPaths("..");
 
     for (size_t i = 0; i < paths.size(); i++) {
         if (stat(paths[i].c_str(), &stats) == 0) {
@@ -163,6 +181,9 @@ void scan(vector<TrackedFile>& trackedFiles) {
                 newFile.filePath = paths[i];
                 newFile.snapshots.push_back(snapshot);
                 trackedFiles.push_back(newFile);
+            }
+            else if (found) {
+                changeCheck(trackedFiles, paths[i]);
             }
         } else {
             printf("Unable to get file properties.\nPlease check whether '%s' file exists.\n", paths[i].c_str());
