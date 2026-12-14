@@ -252,12 +252,84 @@ void scan(unordered_map<string, TrackedFile>& trackedFiles, bool& baseline) {
     baseline = false;
 }
 
+void merge(vector<const TrackedFile*> &files, int left, int middle, int right){
+    vector<const TrackedFile*> leftSide;
+    vector<const TrackedFile*> rightSide;
+
+    for(int i = left; i <= middle; i++)
+        leftSide.push_back(files[i]);
+    for(int i = middle +1; i <= right; i++)
+        rightSide.push_back(files[i]);
+
+    int i = 0;
+    int j = 0;
+    int k = left;
+    while (i < leftSide.size() && j < rightSide.size()){
+        if(leftSide[i]->filePath <= rightSide[j]->filePath){
+            files[k] = leftSide[i];
+            k++;
+            i++;
+            }
+        else{
+            files[k] = rightSide[j];
+            k++;
+            j++;
+            }
+        }
+
+        while(i < leftSide.size()){
+            files[k] = leftSide[i];
+            k++;
+            i++;
+            }
+        while(j < rightSide.size()){
+            files[k] = rightSide[j];
+            k++;
+            j++;
+        }
+
+    
+}
+
+void mergeSort(vector<const TrackedFile*> &files, int left, int right) {
+    if(left >= right)
+        return;
+    int middle = (left + right) / 2;
+    mergeSort(files, left, middle);
+    mergeSort(files, middle+1, right);
+    merge(files, left, middle, right);
+}
+
+
 void printAllFiles(const unordered_map<string, TrackedFile>& trackedFiles) {
     if (trackedFiles.empty()) {
         printf("\nNo scans recorded yet.\n");
         return;
     }
-    vector<string> paths = getPaths("..");
+
+    vector<const TrackedFile*> files;
+    for (const auto& entry : trackedFiles) {
+        files.push_back(&entry.second);
+    }
+    mergeSort(files, 0, files.size()-1);
+
+for(int i = 0; i < files.size(); i++){
+    printf("\n========================================\n");
+    printf("File: %s (Total snapshots: %zu)\n", files[i]->filePath.c_str(), files[i]->snapshots.size());
+
+    int scanNumber = 1;
+    for (const FileRecords& record : files[i]->snapshots) {
+        // print record details using entry.first and record
+        printf("  [Snapshot %d] Size: %lld bytes | Created: %s | Modified: %s | SHA256 Hash: %s\n",
+            scanNumber,
+            record.sizeInBytes,
+            record.createDate.c_str(),
+            record.modDate.c_str(),
+            record.hash.c_str());
+        scanNumber++;
+    }
+}
+
 
 for (const auto& entry : trackedFiles) {
     printf("\n========================================\n");
