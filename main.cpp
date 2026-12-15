@@ -4,7 +4,6 @@
 
 #include <fcntl.h>
 #include <time.h>
-
 #include <cstdio>
 #include <queue>
 #include <string>
@@ -294,12 +293,10 @@ void scan(unordered_map<string, TrackedFile>& trackedFiles, bool& baseline) {
         if (stat(paths[i].c_str(), &stats) == 0) {
             FileRecords snapshot = buildFileRecord(stats, paths[i].c_str());
 
-            // Check if this file path is already in trackedFiles
             if (trackedFiles.find(paths[i]) != trackedFiles.end()){
                     trackedFiles[paths[i]].snapshots.push_back(snapshot);
             }
 
-            // If this is the first time seeing this file, create a new TrackedFile entry
             else{
                 TrackedFile newFile;
                 newFile.filePath = paths[i];
