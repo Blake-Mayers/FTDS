@@ -10,7 +10,7 @@ A C++ Linux filesystem integrity monitor that tracks file metadata and contents 
 
 1. **Clone the repository:**
    ```bash
-   git clone [https://github.com/Blake-Mayers/FTDS.git](https://github.com/Blake-Mayers/FTDS.git)
+   git clone https://github.com/Blake-Mayers/FTDS.git
    cd FTDS
    ```
 
