@@ -10,7 +10,7 @@ A C++ Linux filesystem integrity monitor that tracks file metadata and contents 
 
 1. **Clone the repository:**
    ```bash
-   git clone [https://github.com/Blake-Mayers/FTDS.git](https://github.com/Blake-Mayers/FTDS.git)
+   git clone https://github.com/Blake-Mayers/FTDS.git
    cd FTDS
    ```
 
@@ -39,7 +39,7 @@ Once `./ftds` is running, enter any of the following commands at the prompt:
 | `help` | Displays usage instructions and available flags. |
 | `exit` | Exits the simulator. |
 
-> **Scanner Behavior:** Hidden files and directories (starting with `.`) and symbolic links are skipped during traversal.
+> **Scanner Behavior:** Hidden files and directories (starting with `.`) and symbolic links are skipped during traversal. All commands are case sensitive.
 
 ## Testing File Changes
 
@@ -60,3 +60,5 @@ Because FTDS monitors `/home/test/working`, you can simulate file tampering whil
      docker exec -it <container_name_or_id> bash
      ```
   3. Use the second terminal to modify files in `/home/test` while running `scan` and `print` in the first terminal.
+
+> **Note:** both nano and vim are included in the Docker image for your convenience.
