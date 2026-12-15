@@ -287,7 +287,7 @@ void changeCheck(const TrackedFile& singleFile, unordered_map<string, TrackedFil
 
 void scan(unordered_map<string, TrackedFile>& trackedFiles, bool& baseline) {
     struct stat stats;
-    vector<string> paths = getPaths("..");
+    vector<string> paths = getPaths(".");
 
 
     for (size_t i = 0; i < paths.size(); i++) {
