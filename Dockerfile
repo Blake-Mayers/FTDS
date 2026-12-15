@@ -5,11 +5,11 @@ RUN apt-get update \
 && apt-get install -y build-essential libssl-dev ncurses-bin nano vim \
 && mkdir -p /home/test/working
 
-COPY ./example /home/test/working
+COPY ./example /opt/example
 COPY ./main.cpp /home/test/working
 
 RUN g++ /home/test/working/main.cpp -o /home/test/working/ftds -std=c++17 -lcrypto
 
 WORKDIR /home/test/working
 
-CMD ["bash"]
+CMD ["bash", "-c", "cp -r /opt/example/. /home/test/working/ && exec bash"]
