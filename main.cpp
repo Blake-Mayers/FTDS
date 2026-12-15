@@ -18,6 +18,12 @@
 #include <openssl/evp.h>
 #include <unordered_map>
 #include <iterator>
+#include <sstream>
+#include <algorithm>
+#include <cctype>
+#include <stdlib.h>
+#include <vector>
+#include <strings.h>
 
 
 namespace fs = std::filesystem;
@@ -38,29 +44,73 @@ struct TrackedFile {
 
 vector<string> getPaths(string startingDirectory);
 void scan(unordered_map<string, TrackedFile>& trackedFiles, bool& baseline);
-void printAllFiles(const unordered_map<string, TrackedFile>& trackedFiles);
+void printAllFiles(const unordered_map<string, TrackedFile>& trackedFiles, bool alphabetical);
 static string formatTimestamp(time_t timestamp);
 FileRecords buildFileRecord(const struct stat& stats, const char* path);
+void help();
 
 int main(){
     unordered_map<string, TrackedFile> trackedFiles;
-    char input[100];
+    string input;
     bool baseline = true;
+    string firstWord;
+    string flag;
 
-    printf("Please enter a function you would like to perform. You options are listed below:\n1. scan\n2. print\n3. exit\n\n: ");
-    scanf("%99s", input);
+    bool alphabetical;
+    bool validCommand;
 
-    while(strcmp(input, "exit") != 0){
-        if(strcmp(input, "scan") == 0){
-            scan(trackedFiles, baseline);
+    while(true){
+        alphabetical = false;
+        validCommand = true;
+        firstWord = "";
+
+        printf("Please enter a function you would like to perform. You options are listed below:\n1. scan\n2. print (optional -a to print alphabetical)\n3. clear\n4. help\n5. exit\n\n: ");
+        if(!getline(cin, input))
+            break;
+        istringstream iss(input);
+        iss >> firstWord;
+        if(firstWord == "")
+            continue;
+
+        if(firstWord != "print" && firstWord != "scan" && firstWord != "exit" && firstWord != "clear" && firstWord != "help"){
+            printf("\nYou didn't enter a valid function.\n\n");
+            continue;
         }
-        else if (strcmp(input, "print") == 0){
-            printAllFiles(trackedFiles);        }
-        else{
-            printf("\nThat is not a valid funtion.\n");
+
+        while(iss >> flag){
+            if(flag[0] != '-'){
+                printf("\nThat is not a valid function.\n\n");
+                validCommand = false;
+                break;
+            }
+
+            if(flag == "-a" && firstWord == "print"){
+                alphabetical = true;
+            }
+            else{
+                printf("\n%s is an invalid flag.\n\n", flag.c_str());
+                validCommand = false;
+                break;
+            }
         }
-        printf("\nPlease enter a function you would like to perform. You options are listed below:\n1. scan\n2. print\n3. exit\n\n: ");
-        scanf("%s", input);
+
+        if(validCommand){
+            if(firstWord == "scan"){
+                scan(trackedFiles, baseline);
+            }
+            else if (firstWord == "print"){
+                printAllFiles(trackedFiles, alphabetical);
+            }
+            else if (firstWord == "clear"){
+                system("clear");
+            }
+            else if (firstWord == "help"){
+                help();
+            }
+            else if (firstWord == "exit"){
+                break;
+            }
+        }
 
     }
 
@@ -144,9 +194,9 @@ vector<string> getPaths(string startingDirectory){
             continue;
         if (entry.is_symlink())
             continue;
-        if (!(entry.is_directory()))
+        if (entry.is_regular_file())
             result.push_back(entry.path().string());
-        else{
+        else if (entry.is_directory()){
             subdirectories.push(entry.path().string());
         }
     }
@@ -159,17 +209,21 @@ vector<string> getPaths(string startingDirectory){
 }
 
 void deletionCheck(unordered_map<string, TrackedFile>& trackedFiles){
-    vector<string> paths = getPaths("..");
     struct stat stats;
 
-    for (const auto& entry : trackedFiles) {
-        if (stat(entry.first.c_str(), &stats) != 0) {
-            printf("\nFile Deletion detected!\nFilename: '%s'\n", entry.second.filePath.c_str());
-            printf("Size: %lld bytes | Created: %s | Modified: %s | SHA256 Hash: %s\n",
-            entry.second.snapshots.front().sizeInBytes,
-            entry.second.snapshots.front().createDate.c_str(),
-            entry.second.snapshots.front().modDate.c_str(),
-            entry.second.snapshots.front().hash.c_str());
+    auto iter = trackedFiles.begin();
+    while(iter != trackedFiles.end()){
+        if (stat(iter->first.c_str(), &stats) != 0) {
+            printf("\nFile Deletion detected!\nFile name: '%s'\n", iter->second.filePath.c_str());
+            printf("Size: %lld bytes | Created: %s | Modified: %s | SHA256 Hash: %s\n\n",
+            iter->second.snapshots.back().sizeInBytes,
+            iter->second.snapshots.back().createDate.c_str(),
+            iter->second.snapshots.back().modDate.c_str(),
+            iter->second.snapshots.back().hash.c_str());
+            iter = trackedFiles.erase(iter);
+            }
+            else{
+                iter++;
             }
         }
 
@@ -178,27 +232,37 @@ void deletionCheck(unordered_map<string, TrackedFile>& trackedFiles){
 
 void changeCheck(const TrackedFile& singleFile, unordered_map<string, TrackedFile>& trackedFiles){
     bool nameChange = false;
+    struct stat stats;
     if (singleFile.snapshots.size() == 1){
-        for (const auto& entry : trackedFiles) {
-            if(entry.second.snapshots.back().hash == singleFile.snapshots.back().hash && 
-            entry.second.snapshots.back().fileName != singleFile.snapshots.back().fileName &&
-            entry.second.snapshots.back().createDate == singleFile.snapshots.back().createDate &&
-            entry.second.snapshots.back().modDate == singleFile.snapshots.back().modDate &&
-            entry.second.snapshots.back().sizeInBytes == singleFile.snapshots.back().sizeInBytes){
+        auto iter = trackedFiles.begin();
+        while(iter != trackedFiles.end()){
+            if(iter->second.snapshots.back().hash == singleFile.snapshots.back().hash && 
+            iter->second.snapshots.back().fileName != singleFile.snapshots.back().fileName &&
+            iter->second.snapshots.back().createDate == singleFile.snapshots.back().createDate &&
+            iter->second.snapshots.back().modDate == singleFile.snapshots.back().modDate &&
+            iter->second.snapshots.back().sizeInBytes == singleFile.snapshots.back().sizeInBytes &&
+            stat(iter->first.c_str(), &stats) != 0){
 
-                printf("\nFile Name Changed!\nNew Filename: '%s', Old Filename: '%s'\n", singleFile.filePath.c_str(), entry.second.snapshots.back().fileName.c_str());
-                printf("Size: %lld bytes | Created: %s | Modified: %s | SHA256 Hash: %s\n",
+                printf("\nFile Name Changed!\nAll snapshots under the old file name have been added to the new file name snapshots.\nNew File name: '%s', Old File name: '%s'\n", singleFile.filePath.c_str(), iter->second.snapshots.back().fileName.c_str());
+                printf("Size: %lld bytes | Created: %s | Modified: %s | SHA256 Hash: %s\n\n",
                 singleFile.snapshots.front().sizeInBytes,
                 singleFile.snapshots.front().createDate.c_str(),
                 singleFile.snapshots.front().modDate.c_str(),
                 singleFile.snapshots.front().hash.c_str());
                 nameChange = true;
+                trackedFiles[singleFile.filePath].snapshots.splice(trackedFiles[singleFile.filePath].snapshots.begin(), iter->second.snapshots);
+                iter = trackedFiles.erase(iter);
                 break;
+                }
+
+            else{
+                iter++;
+                }
             }
-        }
+
         if (nameChange == false){
-            printf("\nNew file path detected!\nFilename: '%s'\n", singleFile.filePath.c_str());
-            printf("Size: %lld bytes | Created: %s | Modified: %s | SHA256 Hash: %s\n",
+            printf("\nNew file path detected!\nFile name: '%s'\n", singleFile.filePath.c_str());
+            printf("Size: %lld bytes | Created: %s | Modified: %s | SHA256 Hash: %s\n\n",
             singleFile.snapshots.front().sizeInBytes,
             singleFile.snapshots.front().createDate.c_str(),
             singleFile.snapshots.front().modDate.c_str(),
@@ -206,16 +270,17 @@ void changeCheck(const TrackedFile& singleFile, unordered_map<string, TrackedFil
         }
     }
 
-    if(singleFile.snapshots.size() >= 2){
+    else if(singleFile.snapshots.size() >= 2){
         list<FileRecords>::const_reverse_iterator current = singleFile.snapshots.rbegin();
         list<FileRecords>::const_reverse_iterator previous = std::next(current);
 
         if(current->hash != previous->hash){
-            printf("\nFile changed!\nFilename: '%s'\n", singleFile.filePath.c_str());
-            printf("Size: %lld bytes | Modified: %s | SHA256 Hash: %s\n",
+            printf("\nFile changed!\nFile name: '%s'\n", singleFile.filePath.c_str());
+            printf("Size: %lld bytes | Modified: %s | SHA256 Hash: %s\n\n",
                 current->sizeInBytes,
                 current->modDate.c_str(),
                 current->hash.c_str());
+            printf("\n");
         }
     }
 }
@@ -223,7 +288,6 @@ void changeCheck(const TrackedFile& singleFile, unordered_map<string, TrackedFil
 void scan(unordered_map<string, TrackedFile>& trackedFiles, bool& baseline) {
     struct stat stats;
     vector<string> paths = getPaths("..");
-    printf("\nScan successful!\n");
 
 
     for (size_t i = 0; i < paths.size(); i++) {
@@ -250,6 +314,12 @@ void scan(unordered_map<string, TrackedFile>& trackedFiles, bool& baseline) {
     }
     deletionCheck(trackedFiles);
     baseline = false;
+    printf("\nScan successful!\n\n");
+
+}
+
+bool compareAlphabetical(const TrackedFile* first, const TrackedFile* second){
+    return strcasecmp(first->filePath.c_str(), second->filePath.c_str()) <= 0;
 }
 
 void merge(vector<const TrackedFile*> &files, int left, int middle, int right){
@@ -265,7 +335,7 @@ void merge(vector<const TrackedFile*> &files, int left, int middle, int right){
     int j = 0;
     int k = left;
     while (i < leftSide.size() && j < rightSide.size()){
-        if(leftSide[i]->filePath <= rightSide[j]->filePath){
+        if(compareAlphabetical(leftSide[i], rightSide[j])){
             files[k] = leftSide[i];
             k++;
             i++;
@@ -301,56 +371,70 @@ void mergeSort(vector<const TrackedFile*> &files, int left, int right) {
 }
 
 
-void printAllFiles(const unordered_map<string, TrackedFile>& trackedFiles) {
+void printAllFiles(const unordered_map<string, TrackedFile>& trackedFiles, bool alphabetical) {
     if (trackedFiles.empty()) {
         printf("\nNo scans recorded yet.\n");
         return;
     }
 
-    vector<const TrackedFile*> files;
-    for (const auto& entry : trackedFiles) {
-        files.push_back(&entry.second);
-    }
-    mergeSort(files, 0, files.size()-1);
+    if(alphabetical){
+        vector<const TrackedFile*> files;
+        for (const auto& entry : trackedFiles) {
+            files.push_back(&entry.second);
+        }
+        mergeSort(files, 0, files.size()-1);
 
-for(int i = 0; i < files.size(); i++){
-    printf("\n========================================\n");
-    printf("File: %s (Total snapshots: %zu)\n", files[i]->filePath.c_str(), files[i]->snapshots.size());
+    for(int i = 0; i < files.size(); i++){
+        printf("\n========================================\n");
+        printf("File: %s (Total snapshots: %zu)\n", files[i]->filePath.c_str(), files[i]->snapshots.size());
 
-    int scanNumber = 1;
-    for (const FileRecords& record : files[i]->snapshots) {
-        // print record details using entry.first and record
-        printf("  [Snapshot %d] Size: %lld bytes | Created: %s | Modified: %s | SHA256 Hash: %s\n",
-            scanNumber,
-            record.sizeInBytes,
-            record.createDate.c_str(),
-            record.modDate.c_str(),
-            record.hash.c_str());
-        scanNumber++;
+        int scanNumber = 1;
+        for (const FileRecords& record : files[i]->snapshots) {
+            // print record details using entry.first and record
+            printf("  [Snapshot %d] Size: %lld bytes | Created: %s | Modified: %s | SHA256 Hash: %s\n",
+                scanNumber,
+                record.sizeInBytes,
+                record.createDate.c_str(),
+                record.modDate.c_str(),
+                record.hash.c_str());
+            scanNumber++;
+        }
     }
+    }
+
+    else{
+        for (const auto& entry : trackedFiles) {
+            printf("\n========================================\n");
+            printf("File: %s (Total snapshots: %zu)\n", entry.first.c_str(), entry.second.snapshots.size());
+            // entry.first is the file path (string)
+            // entry.second is the TrackedFile struct
+
+            int scanNumber = 1;
+            for (const FileRecords& record : entry.second.snapshots) {
+                // print record details using entry.first and record
+                printf("  [Snapshot %d] Size: %lld bytes | Created: %s | Modified: %s | SHA256 Hash: %s\n",
+                    scanNumber,
+                    record.sizeInBytes,
+                    record.createDate.c_str(),
+                    record.modDate.c_str(),
+                    record.hash.c_str());
+                scanNumber++;
+            }
+        }
+    }
+    printf("\n");
+
 }
 
-
-for (const auto& entry : trackedFiles) {
-    printf("\n========================================\n");
-    printf("File: %s (Total snapshots: %zu)\n", entry.first.c_str(), entry.second.snapshots.size());
-    // entry.first is the file path (string)
-    // entry.second is the TrackedFile struct
-
-    int scanNumber = 1;
-    for (const FileRecords& record : entry.second.snapshots) {
-        // print record details using entry.first and record
-        printf("  [Snapshot %d] Size: %lld bytes | Created: %s | Modified: %s | SHA256 Hash: %s\n",
-            scanNumber,
-            record.sizeInBytes,
-            record.createDate.c_str(),
-            record.modDate.c_str(),
-            record.hash.c_str());
-        scanNumber++;
-    }
-}
-
-
-
-
+void help(){
+    printf("\nThis program is for educational purposes. It can detect file changes, file name changes, file creations and file deletions.\n\n"
+    "Functions and their flags:\n"
+    "\tscan: starting from the directory above the one this program is running in it grabs metadata about all files including ones in subdirectories and creates snapshots\n"
+    "\t\tFlags: None\n\n"
+    "\tprint: prints all file metadata that has been scanned including all snapshot data\n"
+    "\t\tFlags:\n"
+    "\t\t\t-a: prints file in alphabetical order by file name\n\n"
+    "\tclear: clears the terminal of previous output\n"
+    "\t\tFlags: None\n\n"
+    "\texit: exits the program\n\n");
 }
